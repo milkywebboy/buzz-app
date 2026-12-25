@@ -14,6 +14,34 @@ These rules add what agents need on top of it.
   `tests/browser/` with video on. Don't launch native desktop builds unless the
   human asks.
 
+## Fork workflow
+
+This fork has two long-lived branches. `origin` is the fork and `upstream`
+is the official repository. Keep these rules on `production` only.
+
+- **main** mirrors `upstream/main`. Fetch both remotes, fast-forward local
+  `main` to `origin/main` and then to `upstream/main` with `git merge --ff-only`.
+  Verify the result matches `upstream/main` before pushing to `origin/main`.
+  If histories diverge, stop and investigate. Never merge `production` back
+  into `main`, commit directly to `main`, or force-push either branch.
+- **Upstream fixes and features** start on short-lived `fix/*` or `feature/*`
+  branches from synced `origin/main`. Push to the fork and open the PR against
+  `upstream/main`. Check the full PR diff for deployment-specific changes.
+  If a bug appears in production, reproduce it on main and port the generic
+  fix separately. Never use a production branch as the source of an upstream PR.
+- **Deployment-specific changes** start on short-lived `deploy/*` branches
+  from `origin/production` and target only `origin/production`. Prefer plugins
+  and runtime configuration. All branches are public. Keep private code,
+  infrastructure details and secrets outside this repository.
+- **Updates** go through a `deploy/*` branch. Merge the reviewed `origin/main`
+  revision there. For an early fix, cherry-pick only the required commits
+  with `git cherry-pick -x` and check for duplicates when upstream lands it.
+  Resolve conflicts, run focused tests and verify affected deployment
+  behavior before merging into `production`.
+- **Production** is the sole branch for server sync. Verify the target
+  revision and record the last working SHA before deploying. Roll back
+  through a revert on a `deploy/*` branch to preserve shared history.
+
 ## Worktrees
 
 Create every worktree from a freshly fetched main, then bootstrap it before
@@ -23,6 +51,16 @@ doing anything else:
 git fetch origin main
 git worktree add <path> -b <branch> origin/main
 <path>/scripts/bootstrap-worktree.sh <absolute path of the checkout you came from>
+```
+
+For deployment work, start detached from freshly fetched main and bootstrap
+before creating the topic branch from production. Replace the placeholders.
+
+```sh
+git fetch origin main production
+git worktree add --detach <path> origin/main
+<path>/scripts/bootstrap-worktree.sh <absolute path of the checkout you came from>
+git -C <path> switch --no-track -c deploy/<topic> origin/production
 ```
 
 Never use `git stash`; worktrees share one stash list.
